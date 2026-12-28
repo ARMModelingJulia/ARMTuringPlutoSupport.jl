@@ -41,6 +41,14 @@ const RD = NUTS(1000, 0.8; adtype = AutoReverseDiff(; compile = true))
         @test θ.S == [2 6 10 14; 4 8 12 16] && θ.v == [18] && θ.L == [20 0; 22 24]
     end
 
+    @testset "nested posterior_df" begin
+        pn = posterior_df(chn; nested = true)
+        @test names(pn) == ["mu", "sigma", "b"]
+        @test pn.mu == post.mu
+        @test last.(pn.b) == post[:, "b.2"]
+        @test turing_elapsed(pn) == turing_elapsed(chn)
+    end
+
     @testset "loglik" begin
         y = m.args.y
         ll = loglik(θ -> logpdf.(Normal(θ.mu, θ.sigma), y), chn)
@@ -91,6 +99,10 @@ const RD = NUTS(1000, 0.8; adtype = AutoReverseDiff(; compile = true))
             @test size(ci, 3) == 2
             @test all(sign.(posterior_df(ci).mu) .== sign(start))
         end
+        # Starting values for each chain
+        ci = turing_sample(modes(); ndraws = 200, nchains = 2, rng = Xoshiro(3), init = [(; mu = -20.0), (; mu = 20.0)])
+        @test sign.(vec(mean(draws_array(ci)[:, :, 1]; dims = 1))) == [-1, 1]
+        @test_throws ArgumentError turing_sample(modes(); nchains = 2, init = [(; mu = 1.0)])
     end
 
     @testset "ReverseDiff" begin

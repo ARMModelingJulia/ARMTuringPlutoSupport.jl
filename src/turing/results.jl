@@ -6,15 +6,22 @@ stan_name(s) = replace(replace(string(s), r"\.[LU]\[" => "["),
     r"[\[\]]" => (m -> m == "[" ? "." : ""), ", " => ".", "," => ".")
 
 """
-    posterior_df(chn::Chains) -> DataFrame
+    posterior_df(chn::Chains; nested = false) -> DataFrame
 
 The draws of the parameters as a `DataFrame`, one column per parameter element, chains
 stacked: the layout of `posterior_df` of a CmdStan.jl fit, with Stan-style names (`"b.1"` for
 Turing's `b[1]`, `"S.1.2"` for `S[1, 2]`), so `model_summary`, the plotting functions and
 `compare_posteriors` work unchanged. The elapsed time of the run is kept as the metadata
 `"turing_elapsed"` (see [`turing_elapsed`](@ref)).
+
+With `nested = true` there is one column per parameter, and the elements of a column are
+vectors or matrices for a container parameter.
 """
-function posterior_df(chn::Chains)
+function posterior_df(chn::Chains; nested::Bool = false)
+    if nested
+        df = DataFrame(parameter_tuples(chn))
+        return metadata!(df, "turing_elapsed", turing_elapsed(chn); style = :note)
+    end
     A = draws_array(chn)
     nd, nc, np = size(A)
     df = DataFrame(reshape(A, nd * nc, np), stan_name.(names(chn, :parameters)))

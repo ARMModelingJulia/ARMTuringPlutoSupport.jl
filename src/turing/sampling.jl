@@ -13,8 +13,9 @@ which keeps the start and stop time of each chain (see [`turing_elapsed`](@ref))
 Chains run one after another (`MCMCSerial()`); pass `ensemble = MCMCThreads()` to run them on
 threads. The first run of a model includes Julia's compilation of its code.
 
-`init` is a NamedTuple of starting values, as Stan's `init`: every chain starts there. By
-default Turing chooses the starting points.
+`init` is a NamedTuple of starting values, as Stan's `init`: every chain starts there. A
+vector of NamedTuples has the starting values of each chain. By default Turing chooses the
+starting points.
 
 Other keywords go to Turing's `sample`. Stan's `Sample(delta = 0.99)` is
 `sampler = NUTS(1000, 0.99)`.
@@ -44,6 +45,13 @@ function turing_sample(model::DynamicPPL.Model; sampler = NUTS(1000, 0.8), ndraw
         init = nothing, progress::Bool = false, kwargs...)
     check_tape(model, sampler)
     kw = isnothing(init) ? (; kwargs...) :
-        (; initial_params = fill(InitFromParams(init), nchains), kwargs...)
+        (; initial_params = initial_params(init, nchains), kwargs...)
     sample(rng, model, sampler, ensemble, ndraws, nchains; chain_type = Chains, progress, kw...)
+end
+
+initial_params(init, nchains) = fill(InitFromParams(init), nchains)
+function initial_params(init::AbstractVector, nchains)
+    length(init) == nchains ||
+        throw(ArgumentError("`init` has starting values for $(length(init)) chains, not $nchains"))
+    InitFromParams.(init)
 end
