@@ -7,7 +7,7 @@ notebooks translated to Turing.jl).
 
 It re-exports ARMModeling.jl (the datasets and the functions the notebook projects share),
 Turing.jl and MCMCChains' `Chains`, and adds the Turing code: `turing_sample`,
-`posterior_df` of its results, `turing_summary` and `sampler_summary`.
+`posterior_df` and `loglik` of its results, `turing_summary` and `sampler_summary`.
 
 Running the Stan version of a model next to its translation (`compare_with_stan`) needs
 `using CmdStan`.
@@ -20,7 +20,7 @@ using Reexport
 @reexport using Turing
 @reexport using MCMCChains: MCMCChains, Chains
 
-import ARMModeling: posterior_df
+import ARMModeling: posterior_df, loglik
 using Turing: DynamicPPL
 using Bijectors: ordered
 using MCMCDiagnosticTools: ess_rhat

@@ -22,6 +22,88 @@ function posterior_df(chn::Chains)
 end
 
 """
+    posterior_df(f, chn::Chains) -> DataFrame
+
+The draws with the quantities of `f` added as columns, after the parameters. `f` gets the
+NamedTuple `θ` of parameters of a draw and returns a NamedTuple, as Stan's
+`transformed parameters` and `generated quantities` blocks do. A vector or matrix gives a
+column for each element (`"b.1"`, `"b.2"`, …).
+
+### Example
+```julia
+post = posterior_df(chn) do θ
+    b = R_inv * θ.theta
+    (; b, a = θ.a_c - dot(x_mean, b))
+end
+```
+"""
+function posterior_df(f, chn::Chains)
+    df = posterior_df(chn)
+    extra = map(f, parameter_tuples(chn))
+    values = reduce(hcat, flat_values.(extra))
+    for (name, column) in zip(flat_names(first(extra)), eachrow(values))
+        df[!, name] = collect(column)
+    end
+    df
+end
+
+# Each draw as a NamedTuple of parameters, chains stacked. The elements of a vector or matrix
+# parameter are separate columns of the chain (`b[1]`, `S[1, 2]`); here they are put together.
+# Elements that are not in the chain (the other half of a Cholesky factor) are zero.
+function parameter_tuples(chn::Chains)
+    A = draws_array(chn)
+    draws = reshape(A, :, size(A, 3))
+    columns = Dict{Symbol,Vector{Pair{Vector{Int},Int}}}()
+    parameters = Symbol[]
+    for (column, name) in enumerate(stan_name.(names(chn, :parameters)))
+        base, index = match(r"^(.*?)((?:\.\d+)*)$", name).captures
+        p = Symbol(base)
+        haskey(columns, p) || push!(parameters, p)
+        push!(get!(columns, p, []), parse.(Int, split(index, "."; keepempty = false)) => column)
+    end
+    function element(row, cols)
+        isempty(first(cols).first) && return row[only(cols).second]
+        x = zeros(maximum.(eachrow(reduce(hcat, first.(cols))))...)
+        for (index, column) in cols
+            x[index...] = row[column]
+        end
+        x
+    end
+    [NamedTuple(p => element(row, columns[p]) for p in parameters) for row in eachrow(draws)]
+end
+
+# Stan-style column names: "mu", "b.1", "S.1.2" (column-major, like CmdStan).
+flat_names(θ::NamedTuple) =
+    reduce(vcat, [flat_names(string(k), v) for (k, v) in pairs(θ)]; init = String[])
+flat_names(name, ::Real) = String[name]
+flat_names(name, v::AbstractArray) =
+    String[join((name, Tuple(i)...), ".") for i in vec(CartesianIndices(v))]
+
+flat_values(θ::NamedTuple) =
+    reduce(vcat, [flat_values(v) for v in values(θ)]; init = Float64[])
+flat_values(x::Real) = [x]
+flat_values(v::AbstractArray) = vec(collect(v))
+
+"""
+    loglik(f, chn::Chains) -> Matrix{Float64}
+
+The pointwise log likelihood, draws × observations: row `s` is `f(θ)` for draw `s`, with `θ`
+the NamedTuple of parameters of that draw. `f` returns the log likelihood of each
+observation, as a `log_lik` vector in a Stan program's `generated quantities` does. The draws
+are in the order of `posterior_df(chn)` (chains stacked).
+
+The result can be passed to `lppd`, `psisloo` and `waic`.
+
+### Example
+```julia
+ll = loglik(θ -> logpdf.(Normal.(θ.a .+ θ.b .* x, θ.sigma), y), chn)
+waic(ll)
+```
+"""
+loglik(f, chn::Chains) =
+    Matrix{Float64}(permutedims(reduce(hcat, map(f, parameter_tuples(chn)))))
+
+"""
     draws_array(chn::Chains) -> Array{Float64,3}
 
 The draws of the parameters as a `draws × chains × parameters` array, parameters in the order

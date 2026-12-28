@@ -22,10 +22,12 @@ turing_sample
 
 ```@docs
 posterior_df(::Chains)
+posterior_df(::Any, ::Chains)
 draws_array
 turing_summary
 sampler_summary
 turing_elapsed
+loglik(::Any, ::Chains)
 ```
 
 ## Comparison with Stan

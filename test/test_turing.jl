@@ -26,6 +26,29 @@ const RD = NUTS(1000, 0.8; adtype = AutoReverseDiff(; compile = true))
         @test post.mu[501:1000] == vec(chn[:mu].data[:, 2])
     end
 
+    @testset "posterior_df with added quantities" begin
+        p2 = posterior_df(θ -> (total = θ.mu + θ.b[1], S = θ.sigma .* [1 2; 3 4]), chn)
+        @test names(p2) == [names(post); "total"; "S.1.1"; "S.2.1"; "S.1.2"; "S.2.2"]
+        @test p2[:, names(post)] == post
+        @test p2.total ≈ post.mu .+ post[:, "b.1"]
+        @test p2[:, "S.2.1"] ≈ 3 .* post.sigma
+        @test turing_elapsed(p2) == turing_elapsed(chn)
+        # Matrix parameters, also with 10 or more elements, and a vector with one element
+        x = reshape(collect(1.0:24.0), 2, 12)
+        mat = Chains(reshape(x, 2, 12, 1), [["S[$i, $j]" for j in 1:4 for i in 1:2]; ["v[1]", "L.L[1, 1]", "L.L[2, 1]", "L.L[2, 2]"]])
+        θ = ARMTuringPlutoSupport.parameter_tuples(mat)[2]
+        @test keys(θ) == (:S, :v, :L)
+        @test θ.S == [2 6 10 14; 4 8 12 16] && θ.v == [18] && θ.L == [20 0; 22 24]
+    end
+
+    @testset "loglik" begin
+        y = m.args.y
+        ll = loglik(θ -> logpdf.(Normal(θ.mu, θ.sigma), y), chn)
+        @test size(ll) == (1000, 50)
+        @test ll[:, 7] ≈ logpdf.(Normal.(post.mu, post.sigma), y[7])
+        @test isfinite(waic(ll).WAIC) && isfinite(psisloo(ll)[1])
+    end
+
     @testset "elapsed time" begin
         @test turing_elapsed(chn) > 0
         @test turing_elapsed(post) == turing_elapsed(chn)
