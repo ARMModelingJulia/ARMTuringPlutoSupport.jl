@@ -5,7 +5,6 @@ Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 
 [sources]
 ARMTuringPlutoSupport = {path = ".."}
-ARMModeling = {path = "../../ARMModeling"}
 
 [compat]
 ARMTuringPlutoSupport = "0.1"
